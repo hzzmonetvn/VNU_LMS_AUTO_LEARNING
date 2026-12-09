@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LMS Auto Ticker</title>
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#262b36; --txt:#e6e9ef; --dim:#8b93a7; --ok:#35d07f; --bad:#ff6b6b; --acc:#4f8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif; padding:22px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:12.5px; margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:12px; color:var(--dim); margin-bottom:5px; }
+  input, select { width:100%; background:#0d1015; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:13px/1.4 inherit; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > div { flex:1 1 190px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:10px 16px; font:600 13px/1 inherit; cursor:pointer; }
+  button.ghost { background:#20252f; border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  #log { font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; max-height:52vh; overflow:auto; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .dim { color:var(--dim); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; background:#20252f; font-size:11.5px; color:var(--dim); margin-right:6px; }
+  .top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .top .sub { margin-bottom:0; }
+  .donate { display:inline-flex; align-items:center; gap:6px; background:#20252f; color:#ffd166; border:1px solid #3a3f4d; border-radius:8px; padding:8px 14px; font:600 13px/1 inherit; text-decoration:none; }
+  .donate:hover { background:#29303d; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1>LMS Auto Ticker</h1>
+      <div class="sub">Tick "hoan thanh" cac item trong lms.vnu.edu.vn bang tai khoan hoac token - Credit: <strong>HzzMonet</strong></div>
+    </div>
+    <a class="donate" href="https://hzzmonet.io.vn/posts/donate" target="_blank" rel="noopener noreferrer">Donate HzzMonet</a>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Tai khoan dang chon</label>
+        <select id="accSelect" onchange="useAccount(this.value)">
+          <option value="">(chua co tai khoan - dung token/MSTOKEN)</option>
+        </select>
+      </div>
+      <div>
+        <label>Them tai khoan (MSSV / email)</label>
+        <input id="uname" placeholder="2302xxxx" autocomplete="username">
+      </div>
+      <div>
+        <label>Mat khau</label>
+        <input id="upass" type="password" placeholder="Mat khau LMS" autocomplete="current-password">
+      </div>
+      <div>
+        <label>API Key (neu server bat --key)</label>
+        <input id="apikey" type="password" placeholder="de trong neu khong dat">
+      </div>
+    </div>
+    <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+      <button onclick="addAccount()">Dang nhap &amp; Luu tai khoan</button>
+      <button class="ghost" onclick="delAccount()">Xoa tai khoan dang chon</button>
+      <button class="ghost" onclick="loadAccounts()">Tai lai danh sach</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div style="flex:2 1 320px">
+        <label>Lop (de "all" hoac dan link/classId)</label>
+        <input id="cls" value="all" placeholder="all">
+      </div>
+      <div>
+        <label>learnTime (giay, vd: 60 hoac 60-180)</label>
+        <input id="time" value="60" placeholder="60 hoac 60-180">
+      </div>
+      <div>
+        <label>So job song song</label>
+        <input id="conc" value="3">
+      </div>
+    </div>
+    <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      <button class="ghost" onclick="api('/api/classes','GET')">Xem lop</button>
+      <button class="ghost" onclick="api('/api/scan',{class:val('cls')})">Kiem tra con thieu</button>
+      <button onclick="api('/api/tick',{class:val('cls'),time:val('time'),concurrency:+val('conc'),dryRun:false,force:document.getElementById('force').checked})">Tick ngay</button>
+      <button class="ghost" onclick="api('/api/tick',{class:val('cls'),time:val('time'),concurrency:+val('conc'),dryRun:true,force:document.getElementById('force').checked})">Thu (khong ghi)</button>
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input id="force" type="checkbox" style="width:auto"> Ghi de learnTime (ca item da xong)
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="margin-bottom:8px"><span class="pill" id="stat">san sang</span></div>
+    <div id="log" class="dim">Chua chay gi.</div>
+  </div>
+
+<script>
+const out = document.getElementById('log');
+const stat = document.getElementById('stat');
+const val = (id) => document.getElementById(id).value.trim();
+let n = 0;
+function line(cls, txt) {
+  if (n === 0) out.textContent = '';
+  n++;
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = txt;
+  out.appendChild(d);
+  out.scrollTop = out.scrollHeight;
+}
+function busy(b) {
+  stat.textContent = b ? 'dang chay...' : 'xong';
+  document.querySelectorAll('button').forEach(x => x.disabled = b);
+}
+function reqHeaders(json) {
+  const h = {};
+  if (json) h['content-type'] = 'application/json';
+  const k = val('apikey');
+  if (k) h['x-api-key'] = k;
+  return h;
+}
+function selectedAccount() {
+  const s = document.getElementById('accSelect');
+  return s ? s.value : '';
+}
+async function loadAccounts() {
+  try {
+    const r = await fetch('/api/accounts', { headers: reqHeaders(false) });
+    const j = await r.json();
+    const sel = document.getElementById('accSelect');
+    sel.innerHTML = '';
+    const list = (j && j.data) || [];
+    if (!list.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(chua co tai khoan - dung token/MSTOKEN)';
+      sel.appendChild(opt);
+      return;
+    }
+    list.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.username;
+      opt.textContent = `${a.username}${a.tokenValid ? '' : ' (se tu dang nhap lai)'}`;
+      if (a.active) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch (e) { /* ignore on initial load */ }
+}
+async function addAccount() {
+  const username = val('uname');
+  const password = document.getElementById('upass').value;
+  if (!username || !password) { n = 0; line('bad', 'can nhap tai khoan va mat khau'); return; }
+  n = 0; busy(true); line('dim', '> dang nhap ' + username + '...');
+  try {
+    const r = await fetch('/api/accounts', {
+      method: 'POST', headers: reqHeaders(true), body: JSON.stringify({ username, password })
+    });
+    const j = await r.json();
+    if (!j.status) line('bad', 'loi: ' + (j.message || r.status));
+    else {
+      document.getElementById('upass').value = '';
+      line('ok', 'da dang nhap va luu: ' + j.data.username);
+      await loadAccounts();
+    }
+  } catch (e) { line('bad', 'loi: ' + e.message); }
+  busy(false);
+}
+async function useAccount(username) {
+  if (!username) return;
+  try {
+    await fetch('/api/accounts/use', {
+      method: 'POST', headers: reqHeaders(true), body: JSON.stringify({ username })
+    });
+  } catch (e) {}
+}
+async function delAccount() {
+  const username = selectedAccount();
+  if (!username) return;
+  n = 0; busy(true);
+  try {
+    const r = await fetch('/api/accounts', {
+      method: 'DELETE', headers: reqHeaders(true), body: JSON.stringify({ username })
+    });
+    const j = await r.json();
+    if (!j.status) line('bad', 'loi: ' + (j.message || r.status));
+    else { line('ok', 'da xoa tai khoan: ' + username); await loadAccounts(); }
+  } catch (e) { line('bad', 'loi: ' + e.message); }
+  busy(false);
+}
+async function api(path, body) {
+  n = 0;
+  busy(true);
+  line('dim', '> ' + path);
+  try {
+    const acc = selectedAccount();
+    const url = (body === 'GET' && acc) ? `${path}?account=${encodeURIComponent(acc)}` : path;
+    const payload = (body && typeof body === 'object' && acc) ? Object.assign({ account: acc }, body) : body;
+    const r = await fetch(url, body === 'GET' ? { headers: reqHeaders(false) } : {
+      method: 'POST', headers: reqHeaders(true), body: JSON.stringify(payload)
+    });
+    const j = await r.json();
+    if (!j.status && path !== '/api/classes') { line('bad', 'loi: ' + (j.message || r.status)); busy(false); return; }
+    if (path === '/api/classes') {
+      if (!j.status) { line('bad', 'loi: ' + (j.message || r.status)); busy(false); return; }
+      (j.data || []).forEach(c => line('', `${c.title}  ${c.code || ''}  ${c.id}`));
+      if (!(j.data || []).length) line('dim', 'khong thay lop nao');
+    } else if (path === '/api/scan') {
+      const fmtSec = (v) => {
+        if (v === null || v === undefined) return 'chưa có (0s)';
+        const num = Number(v);
+        if (!Number.isFinite(num)) return 'không hợp lệ';
+        return `${num}s (${(num / 60).toFixed(2)} phút)`;
+      };
+      const fmtReq = (reqTime, fields) => {
+        if (reqTime && Number.isFinite(Number(reqTime.value))) {
+          const num = Number(reqTime.value);
+          if (num === 0) return `0s (không giới hạn) [${reqTime.field}]`;
+          return `${num}s (${(num / 60).toFixed(2)} phút) [${reqTime.field}]`;
+        }
+        if (fields && fields.length) return `${fields[0].value} [${fields[0].field}]`;
+        return 'chưa có dữ liệu';
+      };
+      j.data.forEach(c => {
+        line('', `== ${c.title}: ${c.done}/${c.total} xong, còn ${c.pending.length}`);
+        if (Array.isArray(c.items) && c.items.length) {
+          c.items.forEach(it => {
+            const tag = it.done ? '[ĐÃ XONG]' : '[CHƯA XONG]';
+            const cls = it.done ? 'ok' : 'dim';
+            line(cls, `   ${tag} ${it.path} | Cần thiết: ${fmtReq(it.requiredTime, it.timeFields)} | Đã học: ${fmtSec(it.learnedSeconds)}`);
+          });
+        } else {
+          c.pending.forEach(p => line('dim', '   - ' + p));
+        }
+      });
+    } else {
+      line(j.data.dryRun ? 'ok' : 'ok', `tick ${j.data.ok} item, loi ${j.data.fail}, goi API ${j.data.calls} lan`);
+      j.data.classes.forEach(c => {
+        line('', `== ${c.title}: ${c.alreadyDone}/${c.total} da xong truoc do, tick them ${c.marked}`);
+        c.items.filter(i => i.result === 'ok').forEach(i => line('ok', `   + ${i.path} (${i.learnTime}s)`));
+        c.items.filter(i => i.result === 'fail').forEach(i => line('bad', `   x ${i.path} -> ${i.error}`));
+        (c.errors || []).forEach(e => line('dim', '   ! ' + e));
+      });
+    }
+  } catch (e) { line('bad', 'loi: ' + e.message); }
+  busy(false);
+}
+loadAccounts();
+</script>
+</body>
+</html>

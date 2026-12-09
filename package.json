@@ -1,0 +1,17 @@
+{
+  "name": "lms-autotick",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tick hoan thanh item trong LMS VNU (lms.vnu.edu.vn) bang HTTP + token, khong mo trinh duyet",
+  "main": "tick.js",
+  "bin": { "lms-autotick": "tick.js" },
+  "scripts": {
+    "test": "node test/test.js",
+    "classes": "node tick.js classes",
+    "scan": "node tick.js scan",
+    "start": "node tick.js serve --port 4321"
+  },
+  "engines": { "node": ">=18" },
+  "author": "HzzMonet",
+  "license": "MIT"
+}
